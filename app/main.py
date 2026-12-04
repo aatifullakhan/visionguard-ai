@@ -9,6 +9,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.events import alert_bus
@@ -23,6 +24,14 @@ app = FastAPI(
         "violations from video frames and raises alerts with automatic "
         "incident captioning."
     ),
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
