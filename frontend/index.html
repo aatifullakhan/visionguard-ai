@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VisionGuard AI</title>
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #12151c; --border: #232733;
+    --text: #e7e9ee; --muted: #8b92a3; --accent: #ff9f43; --accent-2: #38d9a9; --danger: #ff5c7a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 10% 0%, #221a12 0%, var(--bg) 60%);
+    color: var(--text); min-height: 100vh;
+  }
+  header { padding: 28px 32px 8px; border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0 0 4px; font-size: 24px; } header h1 span { color: var(--accent); }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  a.api-link { color: var(--accent); text-decoration: none; font-size: 12px; }
+  .status-pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:3px 10px; border-radius:999px; background:#1b2030; color:var(--muted); }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--muted); }
+  .dot.ok { background: var(--accent-2); } .dot.err { background: var(--danger); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 32px 60px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+  .panel h2 { margin: 0 0 14px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text] { width: 100%; background: #0d0f15; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; color: var(--text); font-size: 14px; }
+  .drop {
+    border: 2px dashed var(--border); border-radius: 12px; padding: 28px 16px; text-align: center;
+    color: var(--muted); font-size: 13px; cursor: pointer; margin-top: 10px; transition: border-color .15s;
+  }
+  .drop:hover, .drop.drag { border-color: var(--accent); color: var(--text); }
+  .drop img { max-width: 100%; max-height: 180px; border-radius: 8px; margin-top: 10px; }
+  button { margin-top: 16px; background: linear-gradient(135deg, var(--accent), #d9730d); color: #221400; border: none; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); font-weight: 500; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  #resultBox, #eventLog {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #0d0f15;
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px; height: 200px; overflow-y: auto;
+    white-space: pre-wrap; color: #b7bdca;
+  }
+  .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+  .alert-banner {
+    margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(255,92,122,0.12);
+    border: 1px solid var(--danger); color: var(--danger); font-size: 13px; font-weight: 600; display:none;
+  }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+  .stat { background: #0d0f15; border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+  .stat .val { font-size: 20px; font-weight: 700; color: var(--accent); }
+  .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .wide { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Vision<span>Guard</span> AI</h1>
+  <p>Upload a frame to run the detection → safety-rule → captioning pipeline, with live alert broadcasting.
+    &nbsp;·&nbsp;<a class="api-link" id="apiLink" href="#" target="_blank">API docs ↗</a>
+    &nbsp;<span id="healthPill" class="status-pill"><span class="dot"></span>checking…</span>
+  </p>
+</header>
+
+<div class="wrap">
+
+  <div class="panel">
+    <h2>Analyze a frame</h2>
+    <label>Camera ID</label>
+    <input type="text" id="cameraId" value="camera-1">
+    <div class="drop" id="dropZone">
+      Click to choose an image, or drag one here
+      <input type="file" id="fileInput" accept="image/*" style="display:none;">
+      <div id="preview"></div>
+    </div>
+    <button id="analyzeBtn" disabled>Analyze frame</button>
+    <div class="alert-banner" id="alertBanner">⚠ Safety violation detected</div>
+  </div>
+
+  <div class="panel">
+    <h2>Result</h2>
+    <div id="resultBox"><span class="empty">Upload and analyze a frame to see results here.</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Live alerts <span style="font-size:11px;color:var(--muted);">/ws/alerts</span></h2>
+    <div id="eventLog"><span class="empty">Waiting for alerts…</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Pipeline stats</h2>
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat"><div class="val">—</div><div class="lbl">frames analyzed</div></div>
+      <div class="stat"><div class="val">—</div><div class="lbl">avg latency (ms)</div></div>
+      <div class="stat"><div class="val">—</div><div class="lbl">alerts raised</div></div>
+    </div>
+    <button class="secondary" id="refreshStats">Refresh stats</button>
+  </div>
+
+</div>
+
+<script>
+const API_BASE = "https://visionguard-ai-66eb.onrender.com";
+document.getElementById('apiLink').href = API_BASE + "/docs";
+
+const healthPill = document.getElementById('healthPill');
+async function checkHealth() {
+  try {
+    const j = await (await fetch(API_BASE + "/health")).json();
+    healthPill.innerHTML = `<span class="dot ok"></span>online${j.fake_mode ? " · fake mode" : ""}`;
+  } catch (e) {
+    healthPill.innerHTML = `<span class="dot err"></span>unreachable (cold start? wait ~30s)`;
+  }
+}
+checkHealth();
+setInterval(checkHealth, 20000);
+
+let selectedFile = null;
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const analyzeBtn = document.getElementById('analyzeBtn');
+
+dropZone.onclick = () => fileInput.click();
+['dragenter','dragover'].forEach(evt => dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.add('drag'); }));
+['dragleave','drop'].forEach(evt => dropZone.addEventListener(evt, e => { e.preventDefault(); dropZone.classList.remove('drag'); }));
+dropZone.addEventListener('drop', e => { if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+fileInput.onchange = () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); };
+
+function handleFile(file) {
+  selectedFile = file;
+  analyzeBtn.disabled = false;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    document.getElementById('preview').innerHTML = `<img src="${e.target.result}">`;
+  };
+  reader.readAsDataURL(file);
+}
+
+analyzeBtn.onclick = async () => {
+  if (!selectedFile) return;
+  const resultBox = document.getElementById('resultBox');
+  resultBox.textContent = "Analyzing…";
+  document.getElementById('alertBanner').style.display = 'none';
+  const form = new FormData();
+  form.append('file', selectedFile);
+  form.append('camera_id', document.getElementById('cameraId').value || 'camera-1');
+  try {
+    const r = await fetch(API_BASE + "/analyze", { method: "POST", body: form });
+    if (!r.ok) throw new Error(await r.text());
+    const data = await r.json();
+    resultBox.textContent = JSON.stringify(data, null, 2);
+    if (data.alert) document.getElementById('alertBanner').style.display = 'block';
+    loadStats();
+  } catch (e) {
+    resultBox.textContent = "Error: " + e.message;
+  }
+};
+
+const logEl = document.getElementById('eventLog');
+function logEvent(data) {
+  if (logEl.querySelector('.empty')) logEl.innerHTML = '';
+  const line = document.createElement('div');
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${JSON.stringify(data)}`;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function connectWS() {
+  const wsUrl = API_BASE.replace("https://", "wss://").replace("http://", "ws://") + "/ws/alerts";
+  let ws;
+  try { ws = new WebSocket(wsUrl); } catch (e) { logEvent({ error: e.message }); return; }
+  ws.onopen = () => logEvent({ event: 'connected' });
+  ws.onmessage = (msg) => {
+    try { logEvent(JSON.parse(msg.data)); } catch (e) { logEvent(msg.data); }
+  };
+  ws.onclose = () => setTimeout(connectWS, 3000);
+}
+connectWS();
+
+async function loadStats() {
+  try {
+    const r = await fetch(API_BASE + "/stats");
+    const s = await r.json();
+    const grid = document.getElementById('statsGrid');
+    const vals = grid.querySelectorAll('.val');
+    vals[0].textContent = s.frames_analyzed ?? s.total_frames ?? '—';
+    vals[1].textContent = s.avg_latency_ms ?? s.latency_ms ?? '—';
+    vals[2].textContent = s.alerts_raised ?? s.total_alerts ?? '—';
+  } catch (e) { /* leave placeholders */ }
+}
+document.getElementById('refreshStats').onclick = loadStats;
+loadStats();
+</script>
+
+</body>
+</html>
