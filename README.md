@@ -4,6 +4,14 @@ Detects workplace safety violations (missing PPE) from camera frames and
 raises real-time alerts with automatic incident captioning, over a FastAPI
 + WebSocket backend.
 
+## Live demo
+
+- **Frontend:** https://aatifullakhan.github.io/visionguard-ai/frontend/
+- **API docs:** https://visionguard-ai-66eb.onrender.com/docs
+
+> Hosted on Render's free tier — the backend spins down after inactivity, so
+> the first request after a while can take ~50s to wake up.
+
 ## Pipeline
 
 `POST /analyze` (upload a frame) runs:
